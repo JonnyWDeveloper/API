@@ -84,7 +84,7 @@ function save(next) {
 }
 
 function updateTournament(id, transform) {
-  save(tournaments.map(item => item.id === id ? transform(item) : item));
+  return save(tournaments.map(item => item.id === id ? transform(item) : item));
 }
 
 function roundRobin(teams) {
@@ -176,8 +176,19 @@ function renderOverview(tournament) {
 
 function renderTeams(tournament) {
   const panel = node("div", "panel workspace-panel");
-  panel.append(node("h3", "", "Teams"));
   const locked = tournament.fixtures.length > 0;
+  const heading = node("div", "heading-row");
+  heading.append(node("h3", "", "Teams"));
+  if (!locked) {
+    const generate = button("Generate fixtures", "primary small", () => {
+      if (updateTournament(tournament.id, item => ({ ...item, fixtures: roundRobin(item.teams) }))) {
+        document.querySelector("#fixtures").scrollIntoView({ behavior: "smooth", block: "start" });
+      }
+    });
+    generate.disabled = tournament.teams.length < 2 || !storageAvailable;
+    heading.append(generate);
+  }
+  panel.append(heading);
   const form = node("form", "team-form");
   const input = node("input");
   input.placeholder = "Team name";
@@ -199,7 +210,11 @@ function renderTeams(tournament) {
     updateTournament(tournament.id, item => ({ ...item, teams: [...item.teams, { id: crypto.randomUUID(), name }] }));
   });
   panel.append(form);
-  if (locked) panel.append(node("p", "helper", "Teams are locked while fixtures exist. Reset the schedule to change teams."));
+  panel.append(node("p", "helper", locked
+    ? "Teams are locked while fixtures exist. Reset the schedule to change teams."
+    : tournament.teams.length < 2
+      ? "Add at least two teams to enable Generate fixtures."
+      : "Ready to schedule? Select Generate fixtures above."));
   const list = node("div", "team-list");
   if (!tournament.teams.length) list.append(node("p", "helper", "Add at least two teams to generate fixtures."));
   for (const team of tournament.teams) {
@@ -246,6 +261,7 @@ function renderStandings(tournament) {
 
 function renderFixtures(tournament) {
   const panel = node("div", "panel workspace-panel");
+  panel.id = "fixtures";
   const heading = node("div", "heading-row");
   const title = node("div");
   title.append(node("h3", "", "Fixtures & results"), node("p", "helper", "Each team plays every other team once."));
@@ -256,16 +272,10 @@ function renderFixtures(tournament) {
         updateTournament(tournament.id, item => ({ ...item, fixtures: [] }));
       }
     }));
-  } else {
-    const generate = button("Generate fixtures", "primary small", () => {
-      updateTournament(tournament.id, item => ({ ...item, fixtures: roundRobin(item.teams) }));
-    });
-    generate.disabled = tournament.teams.length < 2 || !storageAvailable;
-    controls.append(generate);
   }
   heading.append(title, controls);
   panel.append(heading);
-  if (!tournament.fixtures.length) panel.append(node("p", "helper", "Add teams, then generate a schedule."));
+  if (!tournament.fixtures.length) panel.append(node("p", "helper", "Add teams, then select Generate fixtures in the Teams section."));
   let round = 0;
   tournament.fixtures.forEach((fixture, index) => {
     if (fixture.round !== round) {
