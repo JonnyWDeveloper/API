@@ -1,198 +1,345 @@
 "use strict";
 
-const storageKey = "tournament-manager-v1";
-const list = document.querySelector("#tournament-list");
+const KEY = "tournament-manager-v2";
+const OLD_KEY = "tournament-manager-v1";
 const message = document.querySelector("#message");
-const tournamentDialog = document.querySelector("#tournament-dialog");
-const gameDialog = document.querySelector("#game-dialog");
+const tournamentList = document.querySelector("#tournament-list");
+const workspace = document.querySelector("#workspace");
 const tournamentForm = document.querySelector("#tournament-form");
-const gameForm = document.querySelector("#game-form");
+const tournamentName = document.querySelector("#tournament-name");
 let tournaments = [];
-let editingTournamentId = null;
-let gameTournamentId = null;
-let editingGameId = null;
+let selectedId = null;
 let storageAvailable = true;
 
-function showError(text) {
-  message.textContent = text;
+function node(tag, className = "", text) {
+  const result = document.createElement(tag);
+  if (className) result.className = className;
+  if (text !== undefined) result.textContent = text;
+  return result;
 }
 
-function load() {
+function button(text, className, handler) {
+  const result = node("button", className, text);
+  result.type = "button";
+  result.disabled = !storageAvailable;
+  result.addEventListener("click", handler);
+  return result;
+}
+
+function readData() {
   try {
-    const stored = localStorage.getItem(storageKey);
+    const stored = localStorage.getItem(KEY);
     if (stored !== null) {
       const data = JSON.parse(stored);
-      if (!Array.isArray(data) || !data.every(validTournament)) {
-        throw new Error("Invalid saved data");
-      }
+      if (!Array.isArray(data) || !data.every(validTournament)) throw new Error("Invalid tournament data");
       tournaments = data;
+    } else {
+      const old = localStorage.getItem(OLD_KEY);
+      if (old !== null) {
+        const data = JSON.parse(old);
+        if (!Array.isArray(data) || !data.every(item => item && typeof item.id === "string" &&
+          typeof item.title === "string" && Array.isArray(item.games) &&
+          item.games.every(game => game && typeof game.title === "string" && typeof game.date === "string"))) {
+          throw new Error("Invalid previous data");
+        }
+        tournaments = data.map(item => ({
+          id: item.id, name: item.title, teams: [], fixtures: [],
+          legacyGames: item.games.map(game => ({ title: game.title, date: game.date }))
+        }));
+        localStorage.setItem(KEY, JSON.stringify(tournaments));
+      } else {
+        tournaments = [];
+      }
     }
   } catch (error) {
     storageAvailable = false;
-    showError("Could not read saved data. Changes are disabled to avoid overwriting it.");
+    message.textContent = "Could not read or migrate saved data. Editing is disabled so your data is not overwritten.";
   }
 }
 
 function validTournament(item) {
-  return item && typeof item.id === "string" && typeof item.title === "string" &&
-    typeof item.start === "string" && typeof item.end === "string" &&
-    Array.isArray(item.games) && item.games.every(game => game &&
-      typeof game.id === "string" && typeof game.title === "string" && typeof game.date === "string");
+  return item && typeof item.id === "string" && typeof item.name === "string" &&
+    Array.isArray(item.teams) && item.teams.every(team => team && typeof team.id === "string" && typeof team.name === "string") &&
+    Array.isArray(item.fixtures) && item.fixtures.every(fixture => fixture &&
+      Number.isInteger(fixture.round) && typeof fixture.home === "string" && typeof fixture.away === "string" &&
+      item.teams.some(team => team.id === fixture.home) && item.teams.some(team => team.id === fixture.away) &&
+      ((fixture.homeScore === null && fixture.awayScore === null) ||
+       (Number.isSafeInteger(fixture.homeScore) && fixture.homeScore >= 0 &&
+        Number.isSafeInteger(fixture.awayScore) && fixture.awayScore >= 0))) &&
+    Array.isArray(item.legacyGames) && item.legacyGames.every(game => game && typeof game.title === "string" && typeof game.date === "string");
 }
 
 function save(next) {
   if (!storageAvailable) return false;
   try {
-    localStorage.setItem(storageKey, JSON.stringify(next));
+    localStorage.setItem(KEY, JSON.stringify(next));
   } catch (error) {
-    showError("Could not save your changes. Check your browser storage settings and try again.");
+    message.textContent = "Could not save your changes. Check your browser storage settings and try again.";
     return false;
   }
   tournaments = next;
-  showError("");
+  message.textContent = "";
   render();
   return true;
 }
 
-function element(tag, className, text) {
-  const node = document.createElement(tag);
-  if (className) node.className = className;
-  if (text !== undefined) node.textContent = text;
-  return node;
+function updateTournament(id, transform) {
+  save(tournaments.map(item => item.id === id ? transform(item) : item));
 }
 
-function action(label, callback, danger = false) {
-  const button = element("button", `text-button${danger ? " danger" : ""}`, label);
-  button.type = "button";
-  button.disabled = !storageAvailable;
-  button.addEventListener("click", callback);
-  return button;
+function roundRobin(teams) {
+  const rotation = teams.map(team => team.id);
+  if (rotation.length % 2) rotation.push(null);
+  const fixtures = [];
+  for (let round = 1; round < rotation.length; round++) {
+    for (let i = 0; i < rotation.length / 2; i++) {
+      const home = rotation[i];
+      const away = rotation[rotation.length - 1 - i];
+      if (home !== null && away !== null) fixtures.push({ round, home, away, homeScore: null, awayScore: null });
+    }
+    rotation.splice(1, 0, rotation.pop());
+  }
+  return fixtures;
 }
 
-function formatDate(value, withTime = false) {
-  const date = new Date(withTime ? value : `${value}T00:00:00`);
-  if (Number.isNaN(date.getTime())) return value;
-  return new Intl.DateTimeFormat(undefined, withTime
-    ? { dateStyle: "medium", timeStyle: "short" }
-    : { dateStyle: "medium" }).format(date);
+function standings(tournament) {
+  const rows = tournament.teams.map(team => ({ ...team, played: 0, won: 0, drawn: 0, lost: 0, for: 0, against: 0, points: 0 }));
+  const byId = new Map(rows.map(row => [row.id, row]));
+  for (const fixture of tournament.fixtures) {
+    if (fixture.homeScore === null) continue;
+    const home = byId.get(fixture.home);
+    const away = byId.get(fixture.away);
+    home.played++; away.played++;
+    home.for += fixture.homeScore; home.against += fixture.awayScore;
+    away.for += fixture.awayScore; away.against += fixture.homeScore;
+    if (fixture.homeScore > fixture.awayScore) { home.won++; away.lost++; home.points += 3; }
+    else if (fixture.homeScore < fixture.awayScore) { away.won++; home.lost++; away.points += 3; }
+    else { home.drawn++; away.drawn++; home.points++; away.points++; }
+  }
+  return rows.sort((a, b) => b.points - a.points || (b.for - b.against) - (a.for - a.against) || b.for - a.for || a.name.localeCompare(b.name));
 }
 
 function render() {
-  document.querySelector("#new-tournament").disabled = !storageAvailable;
-  document.querySelector("#tournament-count").textContent = `${tournaments.length} ${tournaments.length === 1 ? "tournament" : "tournaments"}`;
-  list.replaceChildren();
-  if (!tournaments.length) {
-    const empty = element("div", "empty");
-    empty.append(element("h3", "", "No tournaments yet"), element("p", "", "Create your first tournament to get started."));
-    list.append(empty);
+  tournamentForm.querySelector("button").disabled = !storageAvailable;
+  tournamentList.replaceChildren();
+  if (!tournaments.length) tournamentList.append(node("p", "muted", "No tournaments yet."));
+  for (const tournament of tournaments) {
+    const select = button(tournament.name, `tournament-select${selectedId === tournament.id ? " active" : ""}`, () => {
+      selectedId = tournament.id;
+      render();
+    });
+    if (selectedId === tournament.id) select.setAttribute("aria-current", "true");
+    tournamentList.append(select);
+  }
+  workspace.replaceChildren();
+  const tournament = tournaments.find(item => item.id === selectedId);
+  if (!tournament) {
+    const empty = node("div", "panel empty");
+    empty.append(node("h2", "", "Ready to play?"), node("p", "muted", "Create or select a tournament to get started."));
+    workspace.append(empty);
     return;
   }
-  for (const tournament of tournaments) {
-    const card = element("article", "tournament");
-    const heading = element("div", "card-heading");
-    const info = element("div");
-    info.append(element("h3", "", tournament.title), element("div", "muted", `${formatDate(tournament.start)} – ${formatDate(tournament.end)}`));
-    const actions = element("div", "actions");
-    actions.append(
-      action("Edit", () => openTournament(tournament)),
-      action("Delete", () => {
-        if (confirm(`Delete "${tournament.title}" and all its games?`)) {
-          save(tournaments.filter(item => item.id !== tournament.id));
-        }
-      }, true)
-    );
-    heading.append(info, actions);
-    const gamesHeading = element("div", "games-heading");
-    gamesHeading.append(element("span", "", `Games (${tournament.games.length})`), action("+ Add game", () => openGame(tournament)));
-    card.append(heading, gamesHeading);
-    if (!tournament.games.length) card.append(element("p", "no-games", "No games added yet."));
-    for (const game of tournament.games) {
-      const row = element("div", "game-row");
-      const details = element("div");
-      details.append(element("div", "game-name", game.title), element("div", "muted", formatDate(game.date, true)));
-      const gameActions = element("div", "actions");
-      gameActions.append(
-        action("Edit", () => openGame(tournament, game)),
-        action("Delete", () => {
-          if (confirm(`Delete "${game.title}"?`)) {
-            save(tournaments.map(item => item.id === tournament.id
-              ? { ...item, games: item.games.filter(entry => entry.id !== game.id) } : item));
-          }
-        }, true)
-      );
-      row.append(details, gameActions);
-      card.append(row);
-    }
-    list.append(card);
+  renderOverview(tournament);
+  renderTeams(tournament);
+  renderStandings(tournament);
+  renderFixtures(tournament);
+}
+
+function renderOverview(tournament) {
+  const panel = node("div", "panel workspace-panel");
+  const heading = node("div", "heading-row");
+  const title = node("div");
+  title.append(node("p", "eyebrow", "TOURNAMENT"), node("h2", "", tournament.name),
+    node("p", "muted", `${tournament.teams.length} teams · ${tournament.fixtures.length} fixtures`));
+  const actions = node("div", "actions");
+  actions.append(button("Rename", "secondary small", () => {
+    const name = prompt("Tournament name", tournament.name);
+    if (name === null) return;
+    if (!name.trim() || name.trim().length > 60) { message.textContent = "Tournament name must be 1–60 characters."; return; }
+    updateTournament(tournament.id, item => ({ ...item, name: name.trim() }));
+  }), button("Delete", "danger small", () => {
+    if (!confirm(`Delete "${tournament.name}" and all its teams and results?`)) return;
+    if (save(tournaments.filter(item => item.id !== tournament.id))) { selectedId = null; render(); }
+  }));
+  heading.append(title, actions);
+  panel.append(heading);
+  if (tournament.legacyGames.length) {
+    const legacy = node("div", "legacy");
+    legacy.append(node("h3", "", "Games from the previous app"), node("p", "helper", "These earlier entries are kept for reference and are not part of the fixture schedule."));
+    const list = node("ul");
+    for (const game of tournament.legacyGames) list.append(node("li", "", `${game.title} — ${game.date}`));
+    legacy.append(list);
+    panel.append(legacy);
   }
+  workspace.append(panel);
 }
 
-function openTournament(tournament = null) {
-  editingTournamentId = tournament?.id ?? null;
-  tournamentForm.reset();
-  document.querySelector("#tournament-error").textContent = "";
-  document.querySelector("#tournament-dialog-title").textContent = tournament ? "Edit tournament" : "New tournament";
-  tournamentForm.elements.title.value = tournament?.title ?? "";
-  tournamentForm.elements.start.value = tournament?.start ?? "";
-  tournamentForm.elements.end.value = tournament?.end ?? "";
-  tournamentDialog.showModal();
-  tournamentForm.elements.title.focus();
+function renderTeams(tournament) {
+  const panel = node("div", "panel workspace-panel");
+  panel.append(node("h3", "", "Teams"));
+  const locked = tournament.fixtures.length > 0;
+  const form = node("form", "team-form");
+  const input = node("input");
+  input.placeholder = "Team name";
+  input.setAttribute("aria-label", "Team name");
+  input.maxLength = 60;
+  input.required = true;
+  input.disabled = locked || !storageAvailable;
+  const submit = node("button", "primary", "Add team");
+  submit.disabled = locked || !storageAvailable;
+  form.append(input, submit);
+  form.addEventListener("submit", event => {
+    event.preventDefault();
+    const name = input.value.trim();
+    if (!name) { message.textContent = "Enter a team name."; return; }
+    if (tournament.teams.length >= 32) { message.textContent = "A tournament can have at most 32 teams."; return; }
+    if (tournament.teams.some(team => team.name.toLocaleLowerCase() === name.toLocaleLowerCase())) {
+      message.textContent = "Team names must be unique within a tournament."; return;
+    }
+    updateTournament(tournament.id, item => ({ ...item, teams: [...item.teams, { id: crypto.randomUUID(), name }] }));
+  });
+  panel.append(form);
+  if (locked) panel.append(node("p", "helper", "Teams are locked while fixtures exist. Reset the schedule to change teams."));
+  const list = node("div", "team-list");
+  if (!tournament.teams.length) list.append(node("p", "helper", "Add at least two teams to generate fixtures."));
+  for (const team of tournament.teams) {
+    const row = node("div", "team-row");
+    const remove = button("Remove", "danger small", () => {
+      updateTournament(tournament.id, item => ({ ...item, teams: item.teams.filter(entry => entry.id !== team.id) }));
+    });
+    remove.disabled = locked || !storageAvailable;
+    remove.setAttribute("aria-label", `Remove ${team.name}`);
+    row.append(node("span", "", team.name), remove);
+    list.append(row);
+  }
+  panel.append(list);
+  workspace.append(panel);
 }
 
-function openGame(tournament, game = null) {
-  gameTournamentId = tournament.id;
-  editingGameId = game?.id ?? null;
-  gameForm.reset();
-  document.querySelector("#game-error").textContent = "";
-  document.querySelector("#game-dialog-title").textContent = game ? "Edit game" : "New game";
-  gameForm.elements.title.value = game?.title ?? "";
-  gameForm.elements.date.value = game?.date ?? "";
-  gameDialog.showModal();
-  gameForm.elements.title.focus();
+function renderStandings(tournament) {
+  const panel = node("div", "panel workspace-panel");
+  panel.append(node("h3", "", "Standings"), node("p", "helper", "Win: 3 points · Draw: 1 point · Loss: 0 points. Ties are sorted by goal difference, goals scored, then name."));
+  if (!tournament.teams.length) {
+    panel.append(node("p", "helper", "Add teams to see the table."));
+    workspace.append(panel);
+    return;
+  }
+  const wrap = node("div", "table-wrap");
+  const table = node("table");
+  const head = node("thead");
+  const header = node("tr");
+  for (const text of ["Team", "P", "W", "D", "L", "GF", "GA", "GD", "Pts"]) header.append(node("th", "", text));
+  head.append(header);
+  const body = node("tbody");
+  for (const row of standings(tournament)) {
+    const tr = node("tr");
+    for (const value of [row.name, row.played, row.won, row.drawn, row.lost, row.for, row.against, row.for - row.against, row.points]) {
+      tr.append(node("td", "", String(value)));
+    }
+    body.append(tr);
+  }
+  table.append(head, body);
+  wrap.append(table);
+  panel.append(wrap);
+  workspace.append(panel);
 }
 
-document.querySelector("#new-tournament").addEventListener("click", () => openTournament());
-document.querySelectorAll("[data-close]").forEach(button => {
-  button.addEventListener("click", () => document.getElementById(button.dataset.close).close());
-});
+function renderFixtures(tournament) {
+  const panel = node("div", "panel workspace-panel");
+  const heading = node("div", "heading-row");
+  const title = node("div");
+  title.append(node("h3", "", "Fixtures & results"), node("p", "helper", "Each team plays every other team once."));
+  const controls = node("div", "actions");
+  if (tournament.fixtures.length) {
+    controls.append(button("Reset schedule", "danger small", () => {
+      if (confirm("Reset all fixtures and scores? This cannot be undone.")) {
+        updateTournament(tournament.id, item => ({ ...item, fixtures: [] }));
+      }
+    }));
+  } else {
+    const generate = button("Generate fixtures", "primary small", () => {
+      updateTournament(tournament.id, item => ({ ...item, fixtures: roundRobin(item.teams) }));
+    });
+    generate.disabled = tournament.teams.length < 2 || !storageAvailable;
+    controls.append(generate);
+  }
+  heading.append(title, controls);
+  panel.append(heading);
+  if (!tournament.fixtures.length) panel.append(node("p", "helper", "Add teams, then generate a schedule."));
+  let round = 0;
+  tournament.fixtures.forEach((fixture, index) => {
+    if (fixture.round !== round) {
+      round = fixture.round;
+      panel.append(node("h4", "round-title", `Round ${round}`));
+    }
+    const home = tournament.teams.find(team => team.id === fixture.home);
+    const away = tournament.teams.find(team => team.id === fixture.away);
+    const row = node("div", "fixture-row");
+    const name = node("div", "fixture-name");
+    name.append(node("strong", "", home.name), document.createTextNode(" vs "), node("strong", "", away.name));
+    const form = node("form", "score-form");
+    const homeScore = scoreInput(home.name, fixture.homeScore);
+    const awayScore = scoreInput(away.name, fixture.awayScore);
+    const submit = node("button", "secondary small", "Save");
+    submit.disabled = !storageAvailable;
+    form.append(homeScore, node("span", "", "–"), awayScore, submit);
+    if (fixture.homeScore !== null) {
+      form.append(button("Clear", "danger small", () => setScore(tournament.id, index, null, null)));
+    }
+    form.addEventListener("submit", event => {
+      event.preventDefault();
+      const homeValue = Number(homeScore.value);
+      const awayValue = Number(awayScore.value);
+      if (homeScore.value === "" || awayScore.value === "" || !Number.isSafeInteger(homeValue) || !Number.isSafeInteger(awayValue) ||
+          homeValue < 0 || awayValue < 0 || homeValue > 999 || awayValue > 999) {
+        message.textContent = "Enter both scores as whole numbers from 0 to 999.";
+        return;
+      }
+      setScore(tournament.id, index, homeValue, awayValue);
+    });
+    row.append(name, form);
+    panel.append(row);
+  });
+  workspace.append(panel);
+}
+
+function scoreInput(team, score) {
+  const input = node("input");
+  input.type = "number";
+  input.min = "0";
+  input.max = "999";
+  input.step = "1";
+  input.required = true;
+  input.value = score === null ? "" : String(score);
+  input.setAttribute("aria-label", `${team} score`);
+  input.disabled = !storageAvailable;
+  return input;
+}
+
+function setScore(id, index, homeScore, awayScore) {
+  updateTournament(id, item => ({
+    ...item, fixtures: item.fixtures.map((fixture, i) => i === index ? { ...fixture, homeScore, awayScore } : fixture)
+  }));
+}
 
 tournamentForm.addEventListener("submit", event => {
   event.preventDefault();
-  const title = tournamentForm.elements.title.value.trim();
-  const start = tournamentForm.elements.start.value;
-  const end = tournamentForm.elements.end.value;
-  const error = document.querySelector("#tournament-error");
-  if (!title) {
-    error.textContent = "Enter a tournament name.";
-    return;
-  }
-  if (end < start) {
-    error.textContent = "End date must be on or after the start date.";
-    return;
-  }
-  const existing = tournaments.find(item => item.id === editingTournamentId);
-  const updated = { id: existing?.id ?? crypto.randomUUID(), title, start, end, games: existing?.games ?? [] };
-  const next = existing ? tournaments.map(item => item.id === existing.id ? updated : item) : [...tournaments, updated];
-  if (save(next)) tournamentDialog.close();
+  const name = tournamentName.value.trim();
+  if (!name) { message.textContent = "Enter a tournament name."; return; }
+  const tournament = { id: crypto.randomUUID(), name, teams: [], fixtures: [], legacyGames: [] };
+  const previousSelection = selectedId;
+  selectedId = tournament.id;
+  if (save([...tournaments, tournament])) tournamentForm.reset();
+  else selectedId = previousSelection;
 });
 
-gameForm.addEventListener("submit", event => {
-  event.preventDefault();
-  const title = gameForm.elements.title.value.trim();
-  const date = gameForm.elements.date.value;
-  if (!title) {
-    document.querySelector("#game-error").textContent = "Enter a game name.";
-    return;
-  }
-  const tournament = tournaments.find(item => item.id === gameTournamentId);
-  if (!tournament) {
-    document.querySelector("#game-error").textContent = "This tournament no longer exists.";
-    return;
-  }
-  const game = { id: editingGameId ?? crypto.randomUUID(), title, date };
-  const games = editingGameId ? tournament.games.map(item => item.id === editingGameId ? game : item) : [...tournament.games, game];
-  if (save(tournaments.map(item => item.id === tournament.id ? { ...item, games } : item))) gameDialog.close();
+window.addEventListener("storage", event => {
+  if (event.key !== KEY && event.key !== null) return;
+  readData();
+  if (!tournaments.some(item => item.id === selectedId)) selectedId = tournaments[0]?.id ?? null;
+  render();
 });
 
-load();
+readData();
+selectedId = tournaments[0]?.id ?? null;
 render();

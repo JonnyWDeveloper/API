@@ -3,67 +3,37 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="theme-color" content="#111a2e">
+  <meta name="theme-color" content="#14213a">
   <title>Tournament Manager</title>
   <link rel="stylesheet" href="style.css">
   <script src="app.js" defer></script>
 </head>
 <body>
-  <header>
-    <div class="container header-content">
-      <a class="brand" href="./"><span class="brand-icon" aria-hidden="true">T</span> Tournament Manager</a>
-      <a class="header-link" href="reference.html">API reference <span aria-hidden="true">↗</span></a>
-    </div>
-  </header>
+  <header><div class="container header-content">
+    <a class="brand" href="./"><span class="brand-icon" aria-hidden="true">T</span> Tournament Manager</a>
+    <a href="reference.html">API reference</a>
+  </div></header>
   <main class="container">
-    <div class="intro">
-      <div>
-        <p class="eyebrow">YOUR TOURNAMENTS</p>
-        <h1>Bring your games together.</h1>
-        <p>Organize tournaments and keep track of the games in each one.</p>
-      </div>
-      <button id="new-tournament" class="button primary" type="button">+ New tournament</button>
-    </div>
-
-    <div class="notice"><strong>Saved on this device.</strong> Your data stays in this browser and is not shared or synced.</div>
-    <p id="message" class="message" role="status" aria-live="polite"></p>
-
-    <section aria-labelledby="tournaments-heading">
-      <div class="section-heading">
-        <div>
-          <p class="eyebrow">OVERVIEW</p>
-          <h2 id="tournaments-heading">Tournaments</h2>
-        </div>
-        <span id="tournament-count" class="count"></span>
-      </div>
-      <div id="tournament-list"></div>
+    <section class="intro">
+      <p class="eyebrow">YOUR TOURNAMENT WORKSPACE</p>
+      <h1>From teams to final table.</h1>
+      <p>Create a tournament, add teams, generate fixtures, and track results.</p>
     </section>
+    <div class="notice"><strong>Saved in this browser.</strong> Data is not shared or synced. Clearing browser data removes it.</div>
+    <noscript><p class="error">JavaScript is required to use this app.</p></noscript>
+    <p id="message" class="error" role="alert"></p>
+    <div class="layout">
+      <aside class="panel">
+        <h2>Tournaments</h2>
+        <form id="tournament-form" class="add-form">
+          <label for="tournament-name">Tournament name</label>
+          <input id="tournament-name" maxlength="60" required placeholder="e.g. Summer League">
+          <button type="submit" class="primary">Create tournament</button>
+        </form>
+        <div id="tournament-list" class="tournament-list"></div>
+      </aside>
+      <section id="workspace" aria-live="polite"></section>
+    </div>
   </main>
-
-  <dialog id="tournament-dialog" aria-labelledby="tournament-dialog-title">
-    <form id="tournament-form">
-      <div class="dialog-heading"><h2 id="tournament-dialog-title">New tournament</h2><button class="close" type="button" data-close="tournament-dialog" aria-label="Close">×</button></div>
-      <label for="tournament-title">Tournament name</label>
-      <input id="tournament-title" name="title" maxlength="30" required>
-      <div class="form-grid">
-        <div><label for="tournament-start">Start date</label><input id="tournament-start" name="start" type="date" required></div>
-        <div><label for="tournament-end">End date</label><input id="tournament-end" name="end" type="date" required></div>
-      </div>
-      <p class="form-error" id="tournament-error" role="alert"></p>
-      <div class="dialog-actions"><button class="button secondary" type="button" data-close="tournament-dialog">Cancel</button><button class="button primary" type="submit">Save tournament</button></div>
-    </form>
-  </dialog>
-
-  <dialog id="game-dialog" aria-labelledby="game-dialog-title">
-    <form id="game-form">
-      <div class="dialog-heading"><h2 id="game-dialog-title">New game</h2><button class="close" type="button" data-close="game-dialog" aria-label="Close">×</button></div>
-      <label for="game-title">Game name</label>
-      <input id="game-title" name="title" maxlength="30" required>
-      <label for="game-date">Date and time</label>
-      <input id="game-date" name="date" type="datetime-local" required>
-      <p class="form-error" id="game-error" role="alert"></p>
-      <div class="dialog-actions"><button class="button secondary" type="button" data-close="game-dialog">Cancel</button><button class="button primary" type="submit">Save game</button></div>
-    </form>
-  </dialog>
 </body>
 </html>
