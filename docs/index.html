@@ -3,77 +3,67 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Tournaments and Games API</title>
-  <style>
-    body { font: 16px/1.6 system-ui, sans-serif; color: #172033; background: #f5f7fb; margin: 0; }
-    main { max-width: 960px; margin: auto; padding: 2rem 1.25rem 4rem; }
-    h1, h2, h3 { line-height: 1.2; }
-    h1 { margin-bottom: .3rem; }
-    h2 { margin-top: 2.5rem; }
-    a { color: #2453a4; }
-    .note { background: #e8effb; padding: 1rem; border-left: 4px solid #2453a4; }
-    table { border-collapse: collapse; width: 100%; background: white; }
-    th, td { padding: .65rem; border: 1px solid #d6deeb; text-align: left; vertical-align: top; }
-    code { font-family: ui-monospace, monospace; overflow-wrap: anywhere; }
-    pre { overflow: auto; padding: 1rem; background: #172033; color: #f5f7fb; }
-    pre code { overflow-wrap: normal; }
-    .table-wrap { overflow-x: auto; }
-  </style>
+  <meta name="theme-color" content="#111a2e">
+  <title>Tournament Manager</title>
+  <link rel="stylesheet" href="style.css">
+  <script src="app.js" defer></script>
 </head>
 <body>
-<main>
-  <h1>Tournaments and Games API</h1>
-  <p>Reference for the ASP.NET Core API for tournaments and their games.</p>
-  <p class="note"><strong>Static documentation:</strong> GitHub Pages does not run the API. Requests require a separately running API server and SQL Server database.</p>
-  <p><a href="https://github.com/JonnyWDeveloper/API">View source on GitHub</a></p>
+  <header>
+    <div class="container header-content">
+      <a class="brand" href="./"><span class="brand-icon" aria-hidden="true">T</span> Tournament Manager</a>
+      <a class="header-link" href="reference.html">API reference <span aria-hidden="true">↗</span></a>
+    </div>
+  </header>
+  <main class="container">
+    <div class="intro">
+      <div>
+        <p class="eyebrow">YOUR TOURNAMENTS</p>
+        <h1>Bring your games together.</h1>
+        <p>Organize tournaments and keep track of the games in each one.</p>
+      </div>
+      <button id="new-tournament" class="button primary" type="button">+ New tournament</button>
+    </div>
 
-  <h2>Run locally</h2>
-  <p>Install the .NET 7 SDK and configure the <code>LmsApiContext</code> connection string for SQL Server. Prepare the database using the Entity Framework migrations, then run:</p>
-  <pre><code>dotnet run --project Lms.Api --launch-profile https</code></pre>
-  <p>The HTTPS launch profile uses <code>https://localhost:7083</code>. In the Development environment, Swagger UI is available at <code>/swagger</code>. The application seeds data on startup.</p>
+    <div class="notice"><strong>Saved on this device.</strong> Your data stays in this browser and is not shared or synced.</div>
+    <p id="message" class="message" role="status" aria-live="polite"></p>
 
-  <h2>Conventions</h2>
-  <p>Routes below are relative to the API server's base URL. URL-encode tournament titles in paths. Controllers declare JSON and XML support; the examples use JSON. Set <code>Content-Type: application/json</code> for JSON request bodies.</p>
-  <p>Tournament lookup and updates use a title, but tournament deletion uses a numeric ID. The tournament DTO does not expose that ID.</p>
+    <section aria-labelledby="tournaments-heading">
+      <div class="section-heading">
+        <div>
+          <p class="eyebrow">OVERVIEW</p>
+          <h2 id="tournaments-heading">Tournaments</h2>
+        </div>
+        <span id="tournament-count" class="count"></span>
+      </div>
+      <div id="tournament-list"></div>
+    </section>
+  </main>
 
-  <h2>Tournaments</h2>
-  <div class="table-wrap"><table>
-    <thead><tr><th>Method and path</th><th>Purpose</th><th>Body / response</th></tr></thead>
-    <tbody>
-      <tr><td><code>GET /api/tournaments</code></td><td>List tournaments. Add <code>?includegames=true</code> to include games.</td><td>Collection of tournament DTOs.</td></tr>
-      <tr><td><code>GET /api/tournaments/{title}</code></td><td>Get a tournament. Supports <code>?includegames=true</code>.</td><td>Tournament DTO.</td></tr>
-      <tr><td><code>POST /api/tournaments</code></td><td>Create a tournament.</td><td>Create tournament DTO.</td></tr>
-      <tr><td><code>PUT /api/tournaments/{title}</code></td><td>Update a tournament.</td><td>Tournament DTO.</td></tr>
-      <tr><td><code>PATCH /api/tournaments/{title}</code></td><td>Apply a JSON Patch document to a tournament DTO.</td><td>JSON Patch operations.</td></tr>
-      <tr><td><code>DELETE /api/tournaments/{id}</code></td><td>Delete a tournament by numeric ID.</td><td>No body.</td></tr>
-    </tbody>
-  </table></div>
-  <h3>Create tournament body</h3>
-  <pre><code>{
-  "title": "Summer Cup",
-  "startDate": "2027-06-01T10:00:00",
-  "endDate": "2027-09-01T10:00:00"
-}</code></pre>
-  <p>The tournament DTO contains <code>title</code>, <code>startDate</code>, <code>endDate</code>, and <code>games</code> (a collection of game DTOs).</p>
+  <dialog id="tournament-dialog" aria-labelledby="tournament-dialog-title">
+    <form id="tournament-form">
+      <div class="dialog-heading"><h2 id="tournament-dialog-title">New tournament</h2><button class="close" type="button" data-close="tournament-dialog" aria-label="Close">×</button></div>
+      <label for="tournament-title">Tournament name</label>
+      <input id="tournament-title" name="title" maxlength="30" required>
+      <div class="form-grid">
+        <div><label for="tournament-start">Start date</label><input id="tournament-start" name="start" type="date" required></div>
+        <div><label for="tournament-end">End date</label><input id="tournament-end" name="end" type="date" required></div>
+      </div>
+      <p class="form-error" id="tournament-error" role="alert"></p>
+      <div class="dialog-actions"><button class="button secondary" type="button" data-close="tournament-dialog">Cancel</button><button class="button primary" type="submit">Save tournament</button></div>
+    </form>
+  </dialog>
 
-  <h2>Games</h2>
-  <div class="table-wrap"><table>
-    <thead><tr><th>Method and path</th><th>Purpose</th><th>Body / response</th></tr></thead>
-    <tbody>
-      <tr><td><code>GET /api/tournaments/{title}/games</code></td><td>List games for a tournament.</td><td>Collection of game DTOs.</td></tr>
-      <tr><td><code>GET /api/tournaments/{title}/games/{id}</code></td><td>Get a game for a tournament.</td><td>Game DTO.</td></tr>
-      <tr><td><code>POST /api/tournaments/{title}/games</code></td><td>Create a game for a tournament.</td><td>Create game DTO.</td></tr>
-      <tr><td><code>PUT /api/tournaments/{title}/games/{id}</code></td><td>Update a game by ID.</td><td>Game entity; body <code>id</code> must match the route.</td></tr>
-      <tr><td><code>DELETE /api/tournaments/{title}/games/{id}</code></td><td>Delete a game by ID.</td><td>No body.</td></tr>
-    </tbody>
-  </table></div>
-  <p>The game PUT and DELETE implementations select by game ID and do not verify that the game belongs to the title in the route.</p>
-  <h3>Create game body</h3>
-  <pre><code>{
-  "title": "Opening Match",
-  "startDate": "2027-06-01T10:00:00"
-}</code></pre>
-  <p>The game DTO contains <code>id</code>, <code>title</code>, and <code>startDate</code>. Game PUT instead accepts the entity fields <code>id</code>, <code>title</code>, <code>time</code>, <code>tournamentId</code>, and <code>tournament</code>.</p>
-</main>
+  <dialog id="game-dialog" aria-labelledby="game-dialog-title">
+    <form id="game-form">
+      <div class="dialog-heading"><h2 id="game-dialog-title">New game</h2><button class="close" type="button" data-close="game-dialog" aria-label="Close">×</button></div>
+      <label for="game-title">Game name</label>
+      <input id="game-title" name="title" maxlength="30" required>
+      <label for="game-date">Date and time</label>
+      <input id="game-date" name="date" type="datetime-local" required>
+      <p class="form-error" id="game-error" role="alert"></p>
+      <div class="dialog-actions"><button class="button secondary" type="button" data-close="game-dialog">Cancel</button><button class="button primary" type="submit">Save game</button></div>
+    </form>
+  </dialog>
 </body>
 </html>

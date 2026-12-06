@@ -1,0 +1,59 @@
+:root { color-scheme: light; font-family: system-ui, -apple-system, sans-serif; color: #17243b; background: #f5f7fb; }
+* { box-sizing: border-box; }
+body { margin: 0; }
+button, input { font: inherit; }
+button { cursor: pointer; }
+.container { width: min(1050px, calc(100% - 40px)); margin: 0 auto; }
+header { background: #111a2e; color: white; }
+.header-content { min-height: 72px; display: flex; align-items: center; justify-content: space-between; gap: 20px; }
+.brand { display: flex; align-items: center; gap: 10px; font-weight: 750; color: white; text-decoration: none; }
+.brand-icon { display: grid; place-items: center; width: 34px; height: 34px; border-radius: 9px; color: #111a2e; background: #a9e3cd; }
+.header-link { color: #cbd6e9; font-size: .9rem; text-decoration: none; }
+main { padding: 64px 0 90px; }
+.intro { display: flex; align-items: end; justify-content: space-between; gap: 24px; }
+.eyebrow { color: #477560; font-size: .72rem; font-weight: 800; letter-spacing: .12em; margin: 0 0 10px; }
+h1, h2, h3, p { margin-top: 0; }
+h1 { font-size: clamp(2rem, 5vw, 3rem); letter-spacing: -.04em; line-height: 1.1; margin-bottom: 12px; }
+.intro p:not(.eyebrow) { color: #657187; margin-bottom: 0; }
+.button { border: 0; border-radius: 8px; padding: 11px 16px; font-weight: 700; white-space: nowrap; }
+.button.primary { background: #1b654e; color: white; }
+.button.primary:hover { background: #104c39; }
+.button.secondary { background: #edf1f6; color: #33425a; }
+.notice { margin: 30px 0 10px; padding: 14px 16px; border: 1px solid #d5e8df; border-radius: 8px; background: #eef8f3; color: #355d4d; font-size: .9rem; }
+.message { min-height: 1.5em; margin: 0; color: #a12c32; }
+.section-heading { display: flex; align-items: center; justify-content: space-between; margin: 26px 0 16px; }
+.section-heading h2 { margin: 0; font-size: 1.5rem; }
+.count { color: #66748a; font-size: .9rem; }
+.empty, .tournament { background: white; border: 1px solid #e0e6ee; border-radius: 12px; }
+.empty { text-align: center; padding: 60px 20px; color: #657187; }
+.empty h3 { color: #17243b; margin-bottom: 6px; }
+.empty p { margin-bottom: 0; }
+.tournament { margin-bottom: 16px; padding: 22px; box-shadow: 0 3px 14px #18283e08; }
+.card-heading { display: flex; justify-content: space-between; align-items: flex-start; gap: 16px; }
+.card-heading h3 { margin: 0 0 4px; font-size: 1.2rem; overflow-wrap: anywhere; }
+.muted { color: #68778b; font-size: .9rem; }
+.actions { display: flex; flex-wrap: wrap; gap: 8px; }
+.text-button { background: transparent; border: 0; padding: 4px; font-size: .86rem; font-weight: 700; color: #27604c; }
+.text-button.danger { color: #aa3d43; }
+.games-heading { display: flex; justify-content: space-between; align-items: center; margin-top: 22px; padding-top: 16px; border-top: 1px solid #e8edf3; font-weight: 700; }
+.game-row { display: flex; justify-content: space-between; align-items: center; gap: 12px; padding: 12px 0; border-bottom: 1px solid #eef1f5; }
+.game-row:last-child { border-bottom: 0; padding-bottom: 0; }
+.game-name { font-weight: 650; overflow-wrap: anywhere; }
+.no-games { color: #768398; font-size: .9rem; margin: 12px 0 0; }
+dialog { width: min(480px, calc(100% - 32px)); border: 0; border-radius: 12px; padding: 26px; color: #17243b; box-shadow: 0 12px 45px #101a2e40; }
+dialog::backdrop { background: #101a2eb3; }
+.dialog-heading { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 20px; }
+.dialog-heading h2 { font-size: 1.35rem; margin: 0; }
+.close { border: 0; background: none; font-size: 1.7rem; color: #69768a; line-height: 1; }
+label { display: block; font-size: .88rem; font-weight: 700; margin: 15px 0 6px; }
+input { width: 100%; padding: 10px; color: #17243b; border: 1px solid #cbd4df; border-radius: 6px; }
+.form-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+.form-error { color: #a12c32; margin: 10px 0 0; font-size: .9rem; }
+.dialog-actions { display: flex; justify-content: flex-end; gap: 8px; margin-top: 22px; }
+@media (max-width: 600px) {
+  main { padding-top: 40px; }
+  .intro, .card-heading { align-items: flex-start; flex-direction: column; }
+  .intro .button { width: 100%; }
+  .game-row { align-items: flex-start; flex-direction: column; }
+  .form-grid { grid-template-columns: 1fr; gap: 0; }
+}
