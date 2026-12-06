@@ -102,6 +102,18 @@ function roundRobin(teams) {
   return fixtures;
 }
 
+function updateTeams(tournament, teams) {
+  const fixtures = tournament.fixtures.length && teams.length >= 2
+    ? roundRobin(teams).map(fixture => {
+      const previous = tournament.fixtures.find(item =>
+        (item.home === fixture.home && item.away === fixture.away) ||
+        (item.home === fixture.away && item.away === fixture.home));
+      return previous ? { ...previous, round: fixture.round } : fixture;
+    })
+    : [];
+  return { ...tournament, teams, fixtures };
+}
+
 function standings(tournament) {
   const rows = tournament.teams.map(team => ({ ...team, played: 0, won: 0, drawn: 0, lost: 0, for: 0, against: 0, points: 0 }));
   const byId = new Map(rows.map(row => [row.id, row]));
@@ -195,9 +207,9 @@ function renderTeams(tournament) {
   input.setAttribute("aria-label", "Team name");
   input.maxLength = 60;
   input.required = true;
-  input.disabled = locked || !storageAvailable;
+  input.disabled = !storageAvailable;
   const submit = node("button", "primary", "Add team");
-  submit.disabled = locked || !storageAvailable;
+  submit.disabled = !storageAvailable;
   form.append(input, submit);
   form.addEventListener("submit", event => {
     event.preventDefault();
@@ -207,11 +219,11 @@ function renderTeams(tournament) {
     if (tournament.teams.some(team => team.name.toLocaleLowerCase() === name.toLocaleLowerCase())) {
       message.textContent = "Team names must be unique within a tournament."; return;
     }
-    updateTournament(tournament.id, item => ({ ...item, teams: [...item.teams, { id: crypto.randomUUID(), name }] }));
+    updateTournament(tournament.id, item => updateTeams(item, [...item.teams, { id: crypto.randomUUID(), name }]));
   });
   panel.append(form);
   panel.append(node("p", "helper", locked
-    ? "Teams are locked while fixtures exist. Reset the schedule to change teams."
+    ? "Adding or removing teams rebuilds the schedule. Existing results between remaining teams are kept; rounds may change."
     : tournament.teams.length < 2
       ? "Add at least two teams to enable Generate fixtures."
       : "Ready to schedule? Select Generate fixtures above."));
@@ -220,9 +232,10 @@ function renderTeams(tournament) {
   for (const team of tournament.teams) {
     const row = node("div", "team-row");
     const remove = button("Remove", "danger small", () => {
-      updateTournament(tournament.id, item => ({ ...item, teams: item.teams.filter(entry => entry.id !== team.id) }));
+      if (tournament.fixtures.some(fixture => (fixture.home === team.id || fixture.away === team.id) && fixture.homeScore !== null) &&
+          !confirm(`Remove "${team.name}"? Its fixtures and recorded scores will be deleted.`)) return;
+      updateTournament(tournament.id, item => updateTeams(item, item.teams.filter(entry => entry.id !== team.id)));
     });
-    remove.disabled = locked || !storageAvailable;
     remove.setAttribute("aria-label", `Remove ${team.name}`);
     row.append(node("span", "", team.name), remove);
     list.append(row);
